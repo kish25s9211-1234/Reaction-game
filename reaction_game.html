@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>반응 속도 게임</title>
+  <style>
+    :root{
+      --circle-size: min(36vmin, 240px);
+    }
+    html,body{
+      height:100%;
+      margin:0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      background: linear-gradient(180deg,#f3f7ff,#e9f0ff);
+      -webkit-tap-highlight-color: transparent;
+    }
+    .wrap{
+      height:100%;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      flex-direction:column;
+      gap:18px;
+      padding:24px;
+      box-sizing:border-box;
+    }
+    .board{
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      width:100%;
+      max-width:720px;
+      height:70vh;
+      background:rgba(255,255,255,0.6);
+      border-radius:16px;
+      box-shadow:0 10px 30px rgba(20,30,80,0.08);
+      position:relative;
+    }
+    #circle{
+      width:var(--circle-size);
+      height:var(--circle-size);
+      border-radius:50%;
+      background: #d33; /* 빨강 */
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      color:white;
+      font-size:clamp(18px, 3.5vmin, 28px);
+      font-weight:700;
+      user-select:none;
+      -webkit-user-select:none;
+      touch-action: manipulation;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.12), inset -6px -6px 20px rgba(255,255,255,0.06);
+    }
+    #instructions{
+      text-align:center;
+      font-size:14px;
+      color:#2b3a67;
+      max-width:760px;
+    }
+    #controls{
+      display:flex;
+      gap:8px;
+      align-items:center;
+    }
+    button{
+      padding:10px 14px;
+      border-radius:10px;
+      border:none;
+      background:#fff;
+      box-shadow:0 6px 14px rgba(20,30,80,0.08);
+      font-weight:600;
+      cursor:pointer;
+    }
+    #resultBox{
+      position:absolute;
+      left:50%;
+      top:12%;
+      transform:translateX(-50%);
+      background:rgba(255,255,255,0.98);
+      padding:12px 16px;
+      border-radius:10px;
+      box-shadow:0 8px 20px rgba(0,0,0,0.12);
+      display:none;
+      text-align:center;
+      font-weight:700;
+    }
+    footer{
+      font-size:13px;
+      color:#6a7390;
+      margin-top:6px;
+    }
+    @media (prefers-reduced-motion: reduce){
+      * { transition:none !important; animation:none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="instructions">
+      모바일: 화면의 원을 탭하세요. <br>
+      원은 처음 빨간색으로 떠 있고 1~5초 사이 랜덤 시간 후 초록색으로 바뀝니다. 초록색이 된 즉시 탭하면 반응시간이 표시되고, 확인을 누르면 새 라운드가 시작됩니다.<br>
+      데스크탑: 스페이스바 또는 마우스 클릭으로 동일하게 테스트할 수 있습니다.
+    </div>
+
+    <div class="board" aria-live="polite">
+      <div id="resultBox" role="status" aria-hidden="true"></div>
+      <div id="circle" role="button" tabindex="0" aria-pressed="false" aria-label="반응 테스트 원">준비</div>
+    </div>
+
+    <div id="controls">
+      <button id="resetBtn">초기화</button>
+      <button id="examplesBtn">예시 기록 보기</button>
+    </div>
+
+    <footer>원 크기: CSS상에서 <code>--circle-size</code>로 조정. GitHub Pages에 업로드하여 배포 가능.</footer>
+  </div>
+
+<script>
+(function(){
+  const circle = document.getElementById('circle');
+  const resultBox = document.getElementById('resultBox');
+  const resetBtn = document.getElementById('resetBtn');
+  const examplesBtn = document.getElementById('examplesBtn');
+
+  // 상태: 'waiting' (빨강, 대기), 'ready' (초록 -> 클릭 가능), 'result' (결과 표시), 'tooSoon' (성급 클릭)
+  let state = 'waiting';
+
+  // 타이머 관련
+  let waitTimer = null;
+  let startTime = 0;
+  let endTime = 0;
+
+  // 기록 (간단히 세션에 저장)
+  const records = [];
+
+  // 랜덤 딜레이 1~5초
+  function randomDelay() {
+    return 1000 + Math.random() * 4000;
+  }
+
+  function setToWaiting() {
+    clearTimeout(waitTimer);
+    state = 'waiting';
+    circle.style.background = '#d33'; // 빨강
+    circle.textContent = '준비';
+    circle.setAttribute('aria-pressed','false');
+    resultBox.style.display = 'none';
+    // 자동으로 다음 라운드 대기 시작
+    waitTimer = setTimeout(()=>{
+      goGreen();
+    }, randomDelay());
+  }
+
+  function goGreen() {
+    if (state !== 'waiting') return;
+    state = 'ready';
+    circle.style.background = '#2aa84f'; // 초록
+    circle.textContent = '탭!';
+    circle.setAttribute('aria-pressed','true');
+    startTime = performance.now();
+  }
+
+  function showResult(timeMs) {
+    state = 'result';
+    endTime = performance.now();
+    const ms = Math.round(timeMs);
+    resultBox.innerHTML = `반응시간: <strong>${ms} ms</strong><div style="height:8px"></div><button id="okBtn">확인</button>`;
+    resultBox.style.display = 'block';
+    resultBox.setAttribute('aria-hidden','false');
+    // 기록 추가
+    records.unshift(ms);
+    if (records.length > 10) records.pop();
+    // ok 버튼 이벤트
+    const okBtn = document.getElementById('okBtn');
+    okBtn.focus();
+    okBtn.addEventListener('click', ()=>{
+      setToWaiting();
+    }, {once:true});
+  }
+
+  function showTooSoon() {
+    state = 'tooSoon';
+    resultBox.innerHTML = `성급한 클릭!<div style="height:8px"></div><button id="okBtn2">다시</button>`;
+    resultBox.style.display = 'block';
+    resultBox.setAttribute('aria-hidden','false');
+    const okBtn2 = document.getElementById('okBtn2');
+    okBtn2.focus();
+    okBtn2.addEventListener('click', ()=>{
+      setToWaiting();
+    }, {once:true});
+  }
+
+  // 사용자가 탭/클릭했을 때 처리
+  function handlePress(e) {
+    e && e.preventDefault && e.preventDefault();
+    if (state === 'waiting') {
+      // 성급 클릭: 아직 초록이 아니었음
+      clearTimeout(waitTimer);
+      showTooSoon();
+      return;
+    } else if (state === 'ready') {
+      const now = performance.now();
+      const delta = now - startTime;
+      showResult(delta);
+      return;
+    } else if (state === 'result' || state === 'tooSoon') {
+      // 결과창에서 확인을 누르면 setToWaiting 호출됨. 여기선 무시.
+      return;
+    }
+  }
+
+  // 키보드(스페이스) 지원: 스페이스는 스크롤 방지
+  window.addEventListener('keydown', (ev) => {
+    if (ev.code === 'Space') {
+      ev.preventDefault();
+      // space behaves like click
+      if (state === 'waiting') {
+        // treat as premature
+        clearTimeout(waitTimer);
+        showTooSoon();
+      } else if (state === 'ready') {
+        const now = performance.now();
+        const delta = now - startTime;
+        showResult(delta);
+      }
+    }
+  });
+
+  // circle 클릭/터치 연결
+  circle.addEventListener('click', handlePress);
+  circle.addEventListener('touchstart', handlePress, {passive:false});
+
+  // 초기화 버튼: 기록 초기화 + 랜덤 시작
+  resetBtn.addEventListener('click', ()=>{
+    records.length = 0;
+    setToWaiting();
+  });
+
+  examplesBtn.addEventListener('click', ()=>{
+    if (records.length === 0) {
+      alert('기록이 없습니다. 게임을 한 번 플레이해 보세요.');
+      return;
+    }
+    alert('최근 기록 (ms): ' + records.join(', '));
+  });
+
+  // 접근성: circle에 포커스 가능하게 하고 엔터도 동작
+  circle.addEventListener('keydown', (ev)=>{
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      handlePress(ev);
+    }
+  });
+
+  // 자동 시작: 페이지 로드 시 바로 빨간 원이 뜨고 랜덤 대기 시작
+  setToWaiting();
+
+  // 안전: 페이지 숨김 시 타이머 취소 (포커스 복구 시 다시 시작)
+  document.addEventListener('visibilitychange', ()=>{
+    if (document.hidden) {
+      clearTimeout(waitTimer);
+    } else {
+      if (state !== 'ready' && state !== 'result') setToWaiting();
+    }
+  });
+})();
+</script>
+</body>
+</html>
